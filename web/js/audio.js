@@ -1,5 +1,5 @@
-// 音效管理器：以原生 HTMLAudioElement 物件池取代 Win32 PlaySound
-// 支援重疊音效播放、靜音持久化與瀏覽器 Autoplay 政策防呆（相容本地與網站伺服器開啟）
+// 音效管理器：優先使用 Web Audio API 預先解碼 AudioBuffer（零主執行緒阻塞、超低延遲），
+// 若在 file:// 脫機環境無法 fetch，則自動無縫降級為 HTMLAudioElement 物件池
 (function (global) {
   'use strict';
 
@@ -22,9 +22,14 @@
     constructor() {
       this.pools = {};
       this.poolCursor = {};
+      this.audioCtx = null;
+      this.buffers = {};
+      this.webAudioLoaded = false;
       this.unlocked = false;
       this.muted = this._loadMutePref();
-      this._initPools();
+
+      this._initHtmlPools();
+      this._tryInitWebAudio();
     }
 
     _loadMutePref() {
@@ -38,12 +43,10 @@
     _saveMutePref() {
       try {
         localStorage.setItem(MUTE_STORAGE_KEY, this.muted ? '1' : '0');
-      } catch (_) {
-        // 離線或無痕模式忽略儲存錯誤
-      }
+      } catch (_) {}
     }
 
-    _initPools() {
+    _initHtmlPools() {
       Object.keys(SOUND_FILES).forEach((name) => {
         const src = SOUND_FILES[name];
         const list = [];
@@ -57,8 +60,44 @@
       });
     }
 
+    _tryInitWebAudio() {
+      if (global.location && global.location.protocol === 'file:') {
+        return;
+      }
+      const AudioCtx = global.AudioContext || global.webkitAudioContext;
+      if (!AudioCtx || typeof global.fetch !== 'function') {
+        return;
+      }
+      try {
+        this.audioCtx = new AudioCtx();
+      } catch (_) {
+        this.audioCtx = null;
+        return;
+      }
+
+      const entries = Object.keys(SOUND_FILES);
+      Promise.all(entries.map((name) => (
+        global.fetch(SOUND_FILES[name])
+          .then((res) => (res.ok ? res.arrayBuffer() : null))
+          .then((buf) => (buf && this.audioCtx ? this.audioCtx.decodeAudioData(buf) : null))
+          .then((decoded) => {
+            if (decoded) {
+              this.buffers[name] = decoded;
+            }
+          })
+          .catch(() => null)
+      ))).then(() => {
+        if (Object.keys(this.buffers).length > 0) {
+          this.webAudioLoaded = true;
+        }
+      });
+    }
+
     unlock() {
       this.unlocked = true;
+      if (this.audioCtx && this.audioCtx.state === 'suspended') {
+        this.audioCtx.resume().catch(() => {});
+      }
     }
 
     isMuted() {
@@ -82,6 +121,23 @@
       if (this.muted || !this.unlocked) {
         return;
       }
+
+      // 優先走 Web Audio API（獨立音訊執行緒，零主執行緒卡頓）
+      if (this.audioCtx && this.buffers[name]) {
+        try {
+          if (this.audioCtx.state === 'suspended') {
+            this.audioCtx.resume().catch(() => {});
+          }
+          const src = this.audioCtx.createBufferSource();
+          src.buffer = this.buffers[name];
+          src.connect(this.audioCtx.destination);
+          src.start(0);
+          return;
+        } catch (_) {
+          // 失敗時降級使用 HTMLAudioElement
+        }
+      }
+
       const list = this.pools[name];
       if (!list || list.length === 0) {
         return;
@@ -93,13 +149,9 @@
         audio.currentTime = 0;
         const promise = audio.play();
         if (promise && typeof promise.catch === 'function') {
-          promise.catch(() => {
-            // 靜默吞掉尚未解鎖或被中斷的播放錯誤
-          });
+          promise.catch(() => {});
         }
-      } catch (_) {
-        // 忽略瀏覽器播放限制例外
-      }
+      } catch (_) {}
     }
 
     stopAll() {
@@ -108,9 +160,7 @@
           try {
             audio.pause();
             audio.currentTime = 0;
-          } catch (_) {
-            // ignore
-          }
+          } catch (_) {}
         });
       });
     }
