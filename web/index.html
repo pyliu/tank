@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tank Battle (2001) — HTML5 復刻版</title>
+  <!-- 整合至 as-202te 時可於此引入 ../auth.js（或 auth.js）進行全站 PIN 保護 -->
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-badge" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="9" width="18" height="10" rx="2"></rect>
+            <path d="M8 9V6h8v3"></path>
+            <path d="M12 6V2"></path>
+            <circle cx="7" cy="19" r="2"></circle>
+            <circle cx="12" cy="19" r="2"></circle>
+            <circle cx="17" cy="19" r="2"></circle>
+          </svg>
+        </span>
+        <div>
+          <h1 class="brand-title">TANK BATTLE // 2001</h1>
+          <p class="brand-sub">NTUT 資工研一 Computer Graph 專案 · HTML5 Canvas 1:1 移植</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button id="btn-mute" class="btn" type="button" aria-pressed="false">音效：開 (M)</button>
+        <button id="btn-theme" class="btn" type="button" aria-pressed="false">切換淺色</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="shell">
+    <section class="stage-panel" aria-label="遊戲畫面">
+      <div class="canvas-frame">
+        <canvas id="game-canvas" width="512" height="512" tabindex="0" aria-label="Tank Battle 遊戲畫布"></canvas>
+
+        <div id="start-overlay" class="start-overlay">
+          <span class="overlay-kicker">2001 C++ / OpenGL → HTML5 Canvas</span>
+          <h2 class="overlay-title">TANK BATTLE</h2>
+          <p id="overlay-subtitle" class="overlay-subtitle">
+            清除每關所有敵方坦克即可過關（共 3 關）。點擊開始以啟用原版 2001 音效。
+          </p>
+          <button id="btn-start" class="btn btn-primary" type="button">開始遊戲</button>
+        </div>
+
+        <div id="toast-banner" class="toast-banner" role="status" aria-live="polite"></div>
+      </div>
+
+      <div class="hud-strip" aria-label="即時戰況">
+        <div class="hud-metric">
+          <span class="hud-label">關卡 Stage</span>
+          <span id="hud-stage" class="hud-value">STAGE 1 / 3</span>
+        </div>
+        <div class="hud-metric">
+          <span class="hud-label">生命 Life</span>
+          <span id="hud-life" class="hud-value">3</span>
+        </div>
+        <div class="hud-metric">
+          <span class="hud-label">剩餘敵軍</span>
+          <span id="hud-enemies" class="hud-value">12 / 12</span>
+        </div>
+        <div class="hud-metric">
+          <span class="hud-label">狀態 / 擊毀</span>
+          <span class="hud-value">
+            <span id="hud-status" data-state="standby">STANDBY</span>
+            <small style="opacity:.7"> · <span id="hud-kills">0</span></small>
+          </span>
+        </div>
+      </div>
+    </section>
+
+    <aside class="side-panel" aria-label="控制與專案資訊">
+      <section class="card">
+        <h2 class="card-title">
+          遊戲控制
+          <span class="badge">30 FPS / 512×512</span>
+        </h2>
+        <div class="btn-grid">
+          <button id="btn-pause" class="btn" type="button" disabled>暫停 (P)</button>
+          <button id="btn-restart" class="btn" type="button">重開 (R)</button>
+          <button id="btn-bonus" class="btn btn-amber" type="button" style="grid-column: 1 / -1;">F1 密技：增加 3 條命</button>
+        </div>
+        <div class="stage-chips" aria-label="關卡快速切換">
+          <button class="btn is-active" type="button" data-stage="1">Stage 1</button>
+          <button class="btn" type="button" data-stage="2">Stage 2</button>
+          <button class="btn" type="button" data-stage="3">Stage 3</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2 class="card-title">鍵盤操作說明</h2>
+        <ul class="key-list">
+          <li><span>移動坦克</span><span><kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd> 或 <kbd>WASD</kbd></span></li>
+          <li><span>發射砲彈</span><span><kbd>Space</kbd></span></li>
+          <li><span>原版密技 (+3 命)</span><span><kbd>F1</kbd></span></li>
+          <li><span>暫停 / 繼續</span><span><kbd>P</kbd></span></li>
+          <li><span>靜音切換</span><span><kbd>M</kbd></span></li>
+          <li><span>重新開始</span><span><kbd>R</kbd></span></li>
+        </ul>
+      </section>
+
+      <section class="card">
+        <h2 class="card-title">觸控 / 滑鼠操作盤</h2>
+        <div class="touch-pad">
+          <div class="dpad" aria-label="方向鍵">
+            <button class="pad-btn dpad-up" type="button" data-pad="UP" aria-label="向上">▲</button>
+            <button class="pad-btn dpad-left" type="button" data-pad="LEFT" aria-label="向左">◀</button>
+            <button class="pad-btn dpad-right" type="button" data-pad="RIGHT" aria-label="向右">▶</button>
+            <button class="pad-btn dpad-down" type="button" data-pad="DOWN" aria-label="向下">▼</button>
+          </div>
+          <button class="pad-btn pad-fire" type="button" data-pad="SHOOT" aria-label="發射">FIRE<br><small>射擊</small></button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2 class="card-title">2001 歷史典藏備忘</h2>
+        <p class="archive-note">
+          原版以 Visual C++ 6.0、GLUT/OpenGL 與 Win32 <code>PlaySound</code> 實作。本網頁版 100% 離線靜態運作，完整保留原版 16×16 關卡、敵方速度設定、子彈互撞抵銷與 9 組經典音效。
+        </p>
+        <div class="archive-meta">
+          <span>原點換算：OpenGL→Canvas</span>
+          <span>透明去背：RGB(0,0,0)</span>
+          <span>無外部 CDN 依賴</span>
+        </div>
+      </section>
+    </aside>
+  </main>
+
+  <script src="js/maps.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>
